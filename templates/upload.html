@@ -4,8 +4,40 @@
 
 {% block extra_css %}
 <style>
+    .upload-section {
+        background-image: url('https://images.unsplash.com/photo-1577285930803-df9418bede68?ixlib=rb-1.2.1&auto=format&fit=crop&w=1950&q=80');
+        background-size: cover;
+        background-position: center;
+        position: relative;
+        padding: 3rem 0;
+        min-height: calc(100vh - 140px);
+    }
+    
+    .upload-section::before {
+        content: '';
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        background: rgba(255, 255, 255, 0.95);
+        z-index: 0;
+    }
+    
+    .upload-section .container {
+        position: relative;
+        z-index: 1;
+    }
+    
     .upload-container {
         margin-top: 2rem;
+    }
+    
+    .card {
+        border-radius: 10px;
+        box-shadow: 0 8px 20px rgba(0, 0, 0, 0.15);
+        overflow: hidden;
+        border-top: 5px solid var(--primary-color);
     }
 </style>
 {% endblock %}
