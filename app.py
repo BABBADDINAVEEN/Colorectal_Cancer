@@ -52,7 +52,8 @@ def load_user(user_id):
     return db.session.get(User, int(user_id))
 
 # Import the ML model functionality
-from ml_models import process_image, predict_cancer
+from ml_model import predict_colorectal_cancer
+from utils import process_image
 
 # Import forms
 from forms import LoginForm, RegistrationForm
@@ -140,17 +141,17 @@ def upload():
             try:
                 if ext in app.config["ALLOWED_IMAGE_EXTENSIONS"]:
                     processed_image = process_image(file_path)
-                    results = predict_cancer(processed_image)
+                    results = predict_colorectal_cancer(processed_image)
                     
                     # Create an analysis record
                     analysis = Analysis(
                         user_id=current_user.id,
                         image_path=unique_filename,  # Store just the filename, not the full path
-                        detected=results["detected"],
+                        detected=results["detection_alert"],
                         confidence=results["confidence"],
                         severity=results["severity"],
                         location=results["location"],
-                        size=results["size"]
+                        size=str(results["size_mm"]) + "mm"
                     )
                     db.session.add(analysis)
                     db.session.commit()
