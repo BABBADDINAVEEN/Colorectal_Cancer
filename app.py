@@ -1,165 +1,173 @@
 import os
 import logging
-import base64
-from io import BytesIO
-from flask import Flask, render_template, request, redirect, url_for, flash, session, jsonify
+from flask import Flask, render_template, redirect, url_for, flash, request, session
 from flask_sqlalchemy import SQLAlchemy
+from flask_login import LoginManager, current_user, login_user, logout_user, login_required
 from sqlalchemy.orm import DeclarativeBase
-from flask_login import LoginManager, login_user, logout_user, login_required, current_user
-from werkzeug.security import generate_password_hash, check_password_hash
 from werkzeug.utils import secure_filename
-import numpy as np
-from PIL import Image
-import tensorflow as tf
+import uuid
+from datetime import datetime
 
-# Configure logging
+# Setup logging
 logging.basicConfig(level=logging.DEBUG)
-logger = logging.getLogger(__name__)
 
-# Database setup
+# Configure base for SQLAlchemy
 class Base(DeclarativeBase):
     pass
 
+# Initialize extensions
 db = SQLAlchemy(model_class=Base)
 
 # Create the Flask app
 app = Flask(__name__)
-app.secret_key = os.environ.get("SESSION_SECRET", "dev_secret_key")
+app.secret_key = os.environ.get("SESSION_SECRET", "dev-secret-key")
 
-# Configure database
-app.config["SQLALCHEMY_DATABASE_URI"] = os.environ.get("DATABASE_URL", "sqlite:///colorectal_cancer.db")
+# Configure the database
+app.config["SQLALCHEMY_DATABASE_URI"] = os.environ.get("DATABASE_URL", "sqlite:///colorectal_detection.db")
 app.config["SQLALCHEMY_ENGINE_OPTIONS"] = {
     "pool_recycle": 300,
     "pool_pre_ping": True,
 }
 app.config["UPLOAD_FOLDER"] = "uploads"
-app.config["MAX_CONTENT_LENGTH"] = 16 * 1024 * 1024  # 16MB max upload
+app.config["MAX_CONTENT_LENGTH"] = 16 * 1024 * 1024  # 16 MB max upload size
+app.config["ALLOWED_IMAGE_EXTENSIONS"] = {"jpg", "jpeg", "png", "tif", "tiff"}
+app.config["ALLOWED_VIDEO_EXTENSIONS"] = {"mp4", "mov"}
 
-# Initialize the database
+# Create uploads folder if it doesn't exist
+os.makedirs(app.config["UPLOAD_FOLDER"], exist_ok=True)
+
+# Initialize extensions with app
 db.init_app(app)
 
-# Initialize login manager
+# Configure login manager
 login_manager = LoginManager()
 login_manager.init_app(app)
-login_manager.login_view = 'login'
+login_manager.login_view = "login"
 
 # Import models after db initialization to avoid circular imports
-from models import User
-from ml_model import predict_colorectal_cancer
-from utils import allowed_file, process_image
-
-# Create upload folder if it doesn't exist
-os.makedirs(app.config["UPLOAD_FOLDER"], exist_ok=True)
+from models import User, Analysis
 
 @login_manager.user_loader
 def load_user(user_id):
     return db.session.get(User, int(user_id))
 
+# Import the ML model functionality
+from ml_models import process_image, predict_cancer
+
+# Import forms
+from forms import LoginForm, RegistrationForm
+
+# Create database tables within app context
+with app.app_context():
+    db.create_all()
+
+# Routes
 @app.route("/")
 def index():
     return render_template("index.html")
 
 @app.route("/login", methods=["GET", "POST"])
 def login():
-    if request.method == "POST":
-        username = request.form.get("username")
-        password = request.form.get("password")
-        
-        user = User.query.filter_by(username=username).first()
-        
-        if user and check_password_hash(user.password_hash, password):
-            login_user(user)
-            flash("Login successful", "success")
-            return redirect(url_for("upload"))
-        else:
-            flash("Invalid username or password", "error")
+    if current_user.is_authenticated:
+        return redirect(url_for("index"))
     
-    return render_template("login.html")
+    form = LoginForm()
+    if form.validate_on_submit():
+        user = User.query.filter_by(email=form.email.data).first()
+        if user is None or not user.check_password(form.password.data):
+            flash("Invalid email or password", "danger")
+            return redirect(url_for("login"))
+        
+        login_user(user, remember=form.remember_me.data)
+        next_page = request.args.get("next")
+        if not next_page or not next_page.startswith("/"):
+            next_page = url_for("index")
+        return redirect(next_page)
+    
+    return render_template("login.html", form=form)
+
+@app.route("/logout")
+def logout():
+    logout_user()
+    return redirect(url_for("index"))
 
 @app.route("/register", methods=["GET", "POST"])
 def register():
-    if request.method == "POST":
-        username = request.form.get("username")
-        email = request.form.get("email")
-        password = request.form.get("password")
-        confirm_password = request.form.get("confirm_password")
-        
-        if password != confirm_password:
-            flash("Passwords do not match", "error")
-            return render_template("register.html")
-        
-        existing_user = User.query.filter((User.username == username) | (User.email == email)).first()
-        if existing_user:
-            flash("Username or email already exists", "error")
-            return render_template("register.html")
-        
-        new_user = User(
-            username=username,
-            email=email,
-            password_hash=generate_password_hash(password)
-        )
-        
-        db.session.add(new_user)
+    if current_user.is_authenticated:
+        return redirect(url_for("index"))
+    
+    form = RegistrationForm()
+    if form.validate_on_submit():
+        user = User(username=form.username.data, email=form.email.data)
+        user.set_password(form.password.data)
+        db.session.add(user)
         db.session.commit()
-        
-        flash("Registration successful! Please log in.", "success")
+        flash("Congratulations, you are now registered! Please login.", "success")
         return redirect(url_for("login"))
     
-    return render_template("register.html")
+    return render_template("register.html", form=form)
 
-@app.route("/logout")
-@login_required
-def logout():
-    logout_user()
-    flash("You have been logged out", "success")
-    return redirect(url_for("index"))
+def allowed_file(filename, allowed_extensions):
+    return "." in filename and filename.rsplit(".", 1)[1].lower() in allowed_extensions
 
 @app.route("/upload", methods=["GET", "POST"])
 @login_required
 def upload():
     if request.method == "POST":
-        if 'file' not in request.files:
-            flash('No file part', 'error')
+        # Check if the post request has the file part
+        if "file" not in request.files:
+            flash("No file part", "danger")
             return redirect(request.url)
         
-        file = request.files['file']
+        file = request.files["file"]
         
-        if file.filename == '':
-            flash('No selected file', 'error')
+        # If user does not select file, browser also
+        # submit an empty part without filename
+        if file.filename == "":
+            flash("No selected file", "danger")
             return redirect(request.url)
         
-        if file and allowed_file(file.filename):
+        if file and (allowed_file(file.filename, app.config["ALLOWED_IMAGE_EXTENSIONS"]) or 
+                     allowed_file(file.filename, app.config["ALLOWED_VIDEO_EXTENSIONS"])):
+            # Generate a unique filename
             filename = secure_filename(file.filename)
-            filepath = os.path.join(app.config['UPLOAD_FOLDER'], filename)
-            file.save(filepath)
+            ext = filename.rsplit(".", 1)[1].lower()
+            unique_filename = f"{uuid.uuid4().hex}.{ext}"
+            file_path = os.path.join(app.config["UPLOAD_FOLDER"], unique_filename)
+            file.save(file_path)
             
-            # Process the image
+            # Process the file with the ML model
             try:
-                processed_image = process_image(filepath)
-                
-                # Get prediction from model
-                prediction_results = predict_colorectal_cancer(processed_image)
-                
-                # Convert processed image to base64 for display
-                img = Image.fromarray((processed_image * 255).astype(np.uint8))
-                buffered = BytesIO()
-                img.save(buffered, format="PNG")
-                img_str = base64.b64encode(buffered.getvalue()).decode()
-                
-                # Store analysis results in session
-                session['analysis_results'] = {
-                    'image': img_str,
-                    'prediction': prediction_results
-                }
-                
-                return redirect(url_for('results'))
-            
+                if ext in app.config["ALLOWED_IMAGE_EXTENSIONS"]:
+                    processed_image = process_image(file_path)
+                    results = predict_cancer(processed_image)
+                    
+                    # Create an analysis record
+                    analysis = Analysis(
+                        user_id=current_user.id,
+                        image_path=file_path,
+                        detected=results["detected"],
+                        confidence=results["confidence"],
+                        severity=results["severity"],
+                        location=results["location"],
+                        size=results["size"]
+                    )
+                    db.session.add(analysis)
+                    db.session.commit()
+                    
+                    # Store the analysis ID in the session
+                    session["analysis_id"] = analysis.id
+                    
+                    return redirect(url_for("results"))
+                else:
+                    flash("Video processing is currently under development", "info")
+                    return redirect(request.url)
             except Exception as e:
-                logger.error(f"Error processing image: {e}")
-                flash(f"Error processing image: {str(e)}", "error")
+                logging.error(f"Error processing file: {e}")
+                flash("Error processing the file. Please try again.", "danger")
                 return redirect(request.url)
         else:
-            flash('File type not allowed', 'error')
+            flash("File type not allowed", "danger")
             return redirect(request.url)
     
     return render_template("upload.html")
@@ -167,58 +175,26 @@ def upload():
 @app.route("/results")
 @login_required
 def results():
-    if 'analysis_results' not in session:
-        flash('No analysis results found. Please upload an image first.', 'error')
-        return redirect(url_for('upload'))
+    analysis_id = session.get("analysis_id")
+    if not analysis_id:
+        flash("No analysis found. Please upload an image first.", "warning")
+        return redirect(url_for("upload"))
     
-    results = session['analysis_results']
+    analysis = Analysis.query.get(analysis_id)
+    if not analysis or analysis.user_id != current_user.id:
+        flash("Analysis not found or doesn't belong to current user", "danger")
+        return redirect(url_for("upload"))
+    
     return render_template(
         "results.html", 
-        image=results['image'],
-        prediction=results['prediction']
+        analysis=analysis,
+        image_path=analysis.image_path.replace("uploads/", ""),
+        confidence=f"{analysis.confidence:.1f}",
+        detected=analysis.detected,
+        severity=analysis.severity,
+        location=analysis.location,
+        size=analysis.size
     )
 
-@app.route("/api/upload", methods=["POST"])
-@login_required
-def api_upload():
-    if 'file' not in request.files:
-        return jsonify({'error': 'No file part'}), 400
-    
-    file = request.files['file']
-    
-    if file.filename == '':
-        return jsonify({'error': 'No selected file'}), 400
-    
-    if file and allowed_file(file.filename):
-        filename = secure_filename(file.filename)
-        filepath = os.path.join(app.config['UPLOAD_FOLDER'], filename)
-        file.save(filepath)
-        
-        # Process the image
-        try:
-            processed_image = process_image(filepath)
-            
-            # Get prediction from model
-            prediction_results = predict_colorectal_cancer(processed_image)
-            
-            # Convert processed image to base64 for display
-            img = Image.fromarray((processed_image * 255).astype(np.uint8))
-            buffered = BytesIO()
-            img.save(buffered, format="PNG")
-            img_str = base64.b64encode(buffered.getvalue()).decode()
-            
-            return jsonify({
-                'success': True,
-                'image': img_str,
-                'prediction': prediction_results
-            })
-        
-        except Exception as e:
-            logger.error(f"Error processing image: {e}")
-            return jsonify({'error': f'Error processing image: {str(e)}'}), 500
-    else:
-        return jsonify({'error': 'File type not allowed'}), 400
-
-# Create database tables
-with app.app_context():
-    db.create_all()
+if __name__ == "__main__":
+    app.run(host="0.0.0.0", port=5000, debug=True)

@@ -1,0 +1,92 @@
+{% extends "base.html" %}
+
+{% block title %}Analysis Results - Colorectal Cancer Detection System{% endblock %}
+
+{% block content %}
+<section class="results-section">
+    <div class="container">
+        <div class="results-card">
+            <div class="results-header">
+                <h2>Analysis Results</h2>
+            </div>
+            
+            <div class="results-content">
+                <div class="results-grid">
+                    <div class="image-column">
+                        <h3>Input Image</h3>
+                        <div class="result-image-container">
+                            <img src="{{ url_for('static', filename='uploads/' + image_path) }}" alt="Medical scan" class="result-image">
+                        </div>
+                    </div>
+                    
+                    <div class="details-column">
+                        <h3>Detection Results</h3>
+                        
+                        {% if detected %}
+                        <div class="alert alert-warning">
+                            <i class="fas fa-exclamation-circle"></i>
+                            <span>Detection Alert</span>
+                        </div>
+                        <div class="detection-message">
+                            <p>Potential polyp detected with {{ confidence }}% confidence</p>
+                        </div>
+                        {% else %}
+                        <div class="alert alert-success">
+                            <i class="fas fa-check-circle"></i>
+                            <span>No Detection</span>
+                        </div>
+                        <div class="detection-message">
+                            <p>No polyps detected in this image</p>
+                        </div>
+                        {% endif %}
+                        
+                        <div class="detection-details">
+                            <div class="detail-row">
+                                <div class="detail-group">
+                                    <label>Severity Level</label>
+                                    <div class="detail-value">{{ severity }}</div>
+                                </div>
+                                
+                                <div class="detail-group">
+                                    <label>Location</label>
+                                    <div class="detail-value">{{ location }}</div>
+                                </div>
+                            </div>
+                            
+                            <div class="detail-row">
+                                <div class="detail-group">
+                                    <label>Size</label>
+                                    <div class="detail-value">{{ size }}</div>
+                                </div>
+                                
+                                <div class="detail-group">
+                                    <label>Confidence</label>
+                                    <div class="detail-value">{{ confidence }}%</div>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <div class="recommendation">
+                            <h3>Recommendation</h3>
+                            <p>Based on the analysis, further examination is recommended. Please consult with a healthcare professional for detailed evaluation and treatment planning.</p>
+                        </div>
+                        
+                        <div class="actions">
+                            <button id="download-report" class="btn secondary-btn">
+                                <i class="fas fa-download"></i> Download Report
+                            </button>
+                            <a href="{{ url_for('upload') }}" class="btn primary-btn">
+                                <i class="fas fa-upload"></i> Upload New Image
+                            </a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{{ url_for('static', filename='js/results.js') }}"></script>
+{% endblock %}

@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+
+{% block title %}Upload - Colorectal Cancer Detection System{% endblock %}
+
+{% block extra_css %}
+<style>
+    .upload-container {
+        margin-top: 2rem;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<section class="upload-section">
+    <div class="container">
+        <h1>Colorectal Cancer Detection System</h1>
+        
+        <div class="upload-container">
+            <div class="card">
+                <div class="card-header">
+                    <h2><i class="fas fa-upload"></i> Upload Medical Images or Videos</h2>
+                </div>
+                <div class="card-body">
+                    <form id="upload-form" action="{{ url_for('upload') }}" method="POST" enctype="multipart/form-data">
+                        <div class="dropzone" id="dropzone">
+                            <div class="dropzone-icon">
+                                <i class="fas fa-cloud-upload-alt"></i>
+                            </div>
+                            <p>Drag and drop your files here</p>
+                            <p class="or-text">or click to select files</p>
+                            <input type="file" id="file-input" name="file" class="file-input" accept=".jpg,.jpeg,.png,.tif,.tiff,.mp4,.mov">
+                        </div>
+                        
+                        <div class="file-types">
+                            <div class="file-type">
+                                <div class="file-type-icon">
+                                    <i class="far fa-file-image"></i>
+                                </div>
+                                <div class="file-type-label">Images</div>
+                                <div class="file-type-formats">(jpg, png, tif)</div>
+                            </div>
+                            <div class="file-type">
+                                <div class="file-type-icon">
+                                    <i class="far fa-file-video"></i>
+                                </div>
+                                <div class="file-type-label">Videos</div>
+                                <div class="file-type-formats">(mp4, mov)</div>
+                            </div>
+                            <div class="file-type">
+                                <div class="file-type-icon">
+                                    <i class="far fa-file-alt"></i>
+                                </div>
+                                <div class="file-type-label">Dataset</div>
+                                <div class="file-type-formats">Upload</div>
+                            </div>
+                        </div>
+                        
+                        <div id="file-preview" class="file-preview hidden">
+                            <div class="preview-header">
+                                <h3>Selected File</h3>
+                                <button type="button" id="remove-file" class="btn text-btn">Remove</button>
+                            </div>
+                            <div id="preview-content" class="preview-content"></div>
+                        </div>
+                        
+                        <div class="form-actions">
+                            <button type="submit" id="submit-btn" class="btn primary-btn">
+                                <i class="fas fa-microscope"></i> Analyze
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{{ url_for('static', filename='js/upload.js') }}"></script>
+{% endblock %}
