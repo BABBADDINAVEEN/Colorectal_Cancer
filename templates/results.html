@@ -2,6 +2,96 @@
 
 {% block title %}Analysis Results - Colorectal Cancer Detection System{% endblock %}
 
+{% block extra_css %}
+<style>
+    .results-section {
+        background-image: url('https://images.unsplash.com/photo-1603398938378-e54eab446dde?ixlib=rb-1.2.1&auto=format&fit=crop&w=1950&q=80');
+        background-size: cover;
+        background-position: center;
+        position: relative;
+        padding: 3rem 0;
+        min-height: calc(100vh - 140px);
+    }
+    
+    .results-section::before {
+        content: '';
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        background: rgba(255, 255, 255, 0.95);
+        z-index: 0;
+    }
+    
+    .results-section .container {
+        position: relative;
+        z-index: 1;
+    }
+    
+    .results-card {
+        border-radius: 10px;
+        box-shadow: 0 8px 20px rgba(0, 0, 0, 0.15);
+        overflow: hidden;
+        border-top: 5px solid var(--primary-color);
+    }
+    
+    .result-image-container {
+        position: relative;
+        padding: 10px;
+        background-color: #f8f9fa;
+        border-radius: 8px;
+        text-align: center;
+        min-height: 300px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+    
+    .result-image {
+        max-width: 100%;
+        max-height: 300px;
+        border-radius: 5px;
+        box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
+    }
+    
+    .input-image-label {
+        position: absolute;
+        top: 10px;
+        left: 10px;
+        background: rgba(106, 17, 203, 0.8);
+        color: white;
+        padding: 5px 10px;
+        border-radius: 4px;
+        font-size: 12px;
+        font-weight: bold;
+    }
+    
+    .detection-overlay {
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: rgba(255, 255, 255, 0.3);
+        opacity: 0;
+        transition: opacity 0.3s ease;
+    }
+    
+    .result-image-container:hover .detection-overlay {
+        opacity: 1;
+    }
+    
+    .detection-icon {
+        font-size: 40px;
+        color: var(--primary-color);
+    }
+</style>
+{% endblock %}
+
 {% block content %}
 <section class="results-section">
     <div class="container">
@@ -15,7 +105,26 @@
                     <div class="image-column">
                         <h3>Input Image</h3>
                         <div class="result-image-container">
+                            <span class="input-image-label">Original Scan</span>
                             <img src="{{ url_for('static', filename='uploads/' + image_path) }}" alt="Medical scan" class="result-image">
+                            <div class="detection-overlay">
+                                <i class="fas fa-search-plus detection-icon"></i>
+                            </div>
+                        </div>
+                        
+                        <h3 style="margin-top: 20px;">Analyzed Result</h3>
+                        <div class="result-image-container">
+                            <span class="input-image-label">AI Analysis</span>
+                            <img src="{{ url_for('static', filename='uploads/' + image_path) }}" alt="Analyzed scan" class="result-image">
+                            {% if detected %}
+                            <div class="detection-overlay">
+                                <i class="fas fa-exclamation-triangle detection-icon" style="color: var(--warning-color);"></i>
+                            </div>
+                            {% else %}
+                            <div class="detection-overlay">
+                                <i class="fas fa-check-circle detection-icon" style="color: var(--success-color);"></i>
+                            </div>
+                            {% endif %}
                         </div>
                     </div>
                     

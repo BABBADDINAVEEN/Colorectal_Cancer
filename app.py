@@ -28,7 +28,7 @@ app.config["SQLALCHEMY_ENGINE_OPTIONS"] = {
     "pool_recycle": 300,
     "pool_pre_ping": True,
 }
-app.config["UPLOAD_FOLDER"] = "uploads"
+app.config["UPLOAD_FOLDER"] = os.path.join("static", "uploads")
 app.config["MAX_CONTENT_LENGTH"] = 16 * 1024 * 1024  # 16 MB max upload size
 app.config["ALLOWED_IMAGE_EXTENSIONS"] = {"jpg", "jpeg", "png", "tif", "tiff"}
 app.config["ALLOWED_VIDEO_EXTENSIONS"] = {"mp4", "mov"}
@@ -145,7 +145,7 @@ def upload():
                     # Create an analysis record
                     analysis = Analysis(
                         user_id=current_user.id,
-                        image_path=file_path,
+                        image_path=unique_filename,  # Store just the filename, not the full path
                         detected=results["detected"],
                         confidence=results["confidence"],
                         severity=results["severity"],
@@ -188,7 +188,7 @@ def results():
     return render_template(
         "results.html", 
         analysis=analysis,
-        image_path=analysis.image_path.replace("uploads/", ""),
+        image_path=analysis.image_path,
         confidence=f"{analysis.confidence:.1f}",
         detected=analysis.detected,
         severity=analysis.severity,
