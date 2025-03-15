@@ -173,6 +173,54 @@ def upload():
     
     return render_template("upload.html")
 
+@app.route("/samples")
+@login_required
+def samples():
+    sample_dir = os.path.join("static", "sample_images")
+    sample_images = [f for f in os.listdir(sample_dir) if os.path.isfile(os.path.join(sample_dir, f)) and 
+                     allowed_file(f, app.config["ALLOWED_IMAGE_EXTENSIONS"])]
+    return render_template("samples.html", sample_images=sample_images)
+
+@app.route("/analyze_sample", methods=["POST"])
+@login_required
+def analyze_sample():
+    if "sample_image" not in request.form:
+        flash("No sample image selected", "danger")
+        return redirect(url_for("samples"))
+    
+    sample_image = request.form["sample_image"]
+    sample_path = os.path.join("static", "sample_images", sample_image)
+    
+    if not os.path.exists(sample_path):
+        flash("Sample image not found", "danger")
+        return redirect(url_for("samples"))
+    
+    try:
+        processed_image = process_image(sample_path)
+        results = predict_colorectal_cancer(processed_image)
+        
+        # Create an analysis record
+        analysis = Analysis(
+            user_id=current_user.id,
+            image_path="sample_images/" + sample_image,  # Store the relative path
+            detected=results["detection_alert"],
+            confidence=results["confidence"],
+            severity=results["severity"],
+            location=results["location"],
+            size=str(results["size_mm"]) + "mm"
+        )
+        db.session.add(analysis)
+        db.session.commit()
+        
+        # Store the analysis ID in the session
+        session["analysis_id"] = analysis.id
+        
+        return redirect(url_for("results"))
+    except Exception as e:
+        logging.error(f"Error processing sample image: {e}")
+        flash("Error processing the sample image. Please try again.", "danger")
+        return redirect(url_for("samples"))
+
 @app.route("/results")
 @login_required
 def results():
